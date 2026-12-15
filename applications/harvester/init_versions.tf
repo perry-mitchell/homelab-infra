@@ -147,7 +147,7 @@ locals {
     }
     pal1 = {
       uri = "thijsvanloef/palworld-server-docker"
-      tag = "latest"
+      tag = "v2.8.2"
     }
     paperless_ngx = {
       uri = "paperlessngx/paperless-ngx"
