@@ -15,7 +15,7 @@ variable "containers" {
       mount_path = string
       type       = optional(string, "Directory")
     })), {})
-    privileged   = optional(bool, false)
+    privileged = optional(bool, false)
     image = object({
       tag = string
       uri = string
@@ -67,6 +67,12 @@ variable "containers" {
     static_mounts        = optional(map(string), {})
     binary_static_mounts = optional(map(string), {})
   }))
+}
+
+variable "nfs_mount_options" {
+  description = "NFS mount options for nfs_mounts volumes. The default is the lenient soft mount; use a hard mount (\"hard\", \"proto=tcp\", ...) for volumes holding databases, where a soft-mount I/O error would corrupt data"
+  type        = list(string)
+  default     = ["soft", "retrans=3", "timeo=30"]
 }
 
 variable "longhorn_storage_class" {

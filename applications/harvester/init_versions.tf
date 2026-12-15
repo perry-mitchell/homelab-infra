@@ -112,6 +112,11 @@ locals {
       uri = "ghcr.io/kolapsis/maintenant"
       tag = "latest"
     }
+    # Self-hosted Hugging Face model registry (model.delivery)
+    model_registry = {
+      uri = "ghcr.io/model-delivery/registry"
+      tag = "0.6.0"
+    }
     mariadb = {
       uri = "mariadb"
       tag = "12"

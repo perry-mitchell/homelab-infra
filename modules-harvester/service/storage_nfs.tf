@@ -31,7 +31,7 @@ resource "kubernetes_storage_class" "storage_nfs" {
   reclaim_policy         = each.value.reclaim
   volume_binding_mode    = "Immediate"
   allow_volume_expansion = true
-  mount_options          = ["soft", "retrans=3", "timeo=30"]
+  mount_options          = var.nfs_mount_options
 
   parameters = {
     server = each.value.server
@@ -44,7 +44,7 @@ resource "kubernetes_persistent_volume_claim" "storage_nfs" {
   for_each = local.nfs_mounts
 
   metadata {
-    name = "nfs-${each.key}"
+    name      = "nfs-${each.key}"
     namespace = var.namespace
     annotations = {
       application = each.value.container_name

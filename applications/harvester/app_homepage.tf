@@ -52,6 +52,7 @@ locals {
     {
       Personal = [
         { "Hermes Agent" = { href = "https://hermes.${var.tailscale_tailnet}", icon = "mdi-robot-outline" } },
+        { "Model Registry" = { href = "https://models.${var.tailscale_tailnet}", icon = "mdi-brain" } },
         { "Nextcloud" = { href = "https://nextcloud.${var.tailscale_tailnet}", icon = "nextcloud" } },
         { "Immich" = { href = "https://immich.${var.tailscale_tailnet}", icon = "immich" } },
         { "Vaultwarden" = { href = "https://vaultwarden.${var.tailscale_tailnet}", icon = "vaultwarden" } },

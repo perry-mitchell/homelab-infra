@@ -203,6 +203,15 @@ variable "mcp_email" {
   sensitive = true
 }
 
+variable "model_registry" {
+  description = "Credentials for the model.delivery registry. admin_token is the registry's own admin token (MODELCTL_TOKEN for modelctl and the web UI); hf_token is a Hugging Face read token used to mirror private or gated repositories, empty mirrors public repositories only"
+  type = object({
+    admin_token = string
+    hf_token    = optional(string, "")
+  })
+  sensitive = true
+}
+
 variable "network_cidrs" {
   type = set(string)
 }
