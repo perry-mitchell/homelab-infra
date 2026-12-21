@@ -1,7 +1,9 @@
 locals {
+  # In-cluster FQDN of the helm release service (the k3s-era nextcloud-local
+  # service no longer exists in this stack)
   nextcloud_k8s_host = join(".", [
-    "nextcloud-local",
-    kubernetes_namespace.family.metadata[0].name,
+    "nextcloud",
+    kubernetes_namespace.storage.metadata[0].name,
     "svc.cluster.local"
   ])
   nextcloud_host = "nextcloud.${var.tailscale_tailnet}"
@@ -101,6 +103,14 @@ resource "helm_release" "nextcloud" {
   set {
     name  = "nextcloud.host"
     value = local.nextcloud_host
+  }
+
+  # Pinned via image tag instead of the chart's appVersion (32.0.1). The chart
+  # uses the tag verbatim, so the flavor suffix (-apache) is required. Nextcloud
+  # upgrades must step one major at a time - 33 -> 34 -> 35 in later applies.
+  set {
+    name  = "image.tag"
+    value = local.images.nextcloud.tag
   }
 
   set {
@@ -268,6 +278,152 @@ resource "helm_release" "nextcloud" {
   set {
     name  = "redis.replica.replicaCount"
     value = local.deployments_enabled.datasource ? 3 : 0
+  }
+
+  # Declarative config.php overrides: Nextcloud loads config/*.config.php after
+  # config.php, later files winning per key, so this converges trusted_domains
+  # over whatever the installer or occ commands wrote before. The chart hashes
+  # the configs into a pod annotation, so any change rolls the deployment on
+  # the next apply - no manual occ needed.
+  values = [
+    yamlencode({
+      nextcloud = {
+        configs = {
+          "harvester.config.php" = <<-EOT
+            <?php
+            $CONFIG = array (
+              'trusted_domains' => array (
+                0 => 'nextcloud',
+                1 => '${local.nextcloud_host}',
+                2 => '${local.nextcloud_k8s_host}',
+              ),
+            );
+          EOT
+        }
+      }
+    })
+  ]
+}
+#endregion
+
+#region App bootstrap
+# One-shot Nextcloud occ job, mirroring the mysql-init pattern: sets the
+# background jobs mode to system cron and installs apps from the app store.
+# Idempotent - re-running re-enables existing apps and background:cron is a
+# no-op once set. The kubernetes Job template is immutable, so after changing
+# the app list below, re-run the job with:
+#   tofu taint kubernetes_job.nextcloud_app_install
+resource "kubernetes_job" "nextcloud_app_install" {
+  depends_on = [helm_release.nextcloud]
+
+  metadata {
+    name      = "nextcloud-app-install"
+    namespace = kubernetes_namespace.storage.metadata[0].name
+  }
+
+  spec {
+    backoff_limit = 4
+
+    template {
+      metadata {
+        name = "nextcloud-app-install"
+      }
+
+      spec {
+        # Both nextcloud PVCs are RWO - this job must land on the same node
+        # as the running nextcloud pod to attach them.
+        affinity {
+          pod_affinity {
+            required_during_scheduling_ignored_during_execution {
+              label_selector {
+                match_labels = {
+                  "app.kubernetes.io/component" = "app"
+                  "app.kubernetes.io/instance"  = "nextcloud"
+                  "app.kubernetes.io/name"      = "nextcloud"
+                }
+              }
+
+              topology_key = "kubernetes.io/hostname"
+            }
+          }
+        }
+
+        container {
+          name    = "nextcloud-app-install"
+          image   = "${local.images.nextcloud.uri}:${local.images.nextcloud.tag}"
+          command = ["/bin/sh", "-c"]
+
+          args = [
+            <<-EOT
+              set -e
+              cd /var/www/html
+              php occ background:cron
+              for app in paperless_sync; do
+                if php occ app:list --output=json | grep -q "\"$app\""; then
+                  php occ app:enable "$app" || true
+                else
+                  php occ app:install "$app"
+                fi
+              done
+            EOT
+          ]
+
+          # occ refuses to run as anyone other than the owner of config.php
+          security_context {
+            run_as_group = 33
+            run_as_user  = 33
+          }
+
+          volume_mount {
+            mount_path = "/var/www/html"
+            name       = "nextcloud-main"
+            sub_path   = "html"
+          }
+
+          volume_mount {
+            mount_path = "/var/www/html/config"
+            name       = "nextcloud-main"
+            sub_path   = "config"
+          }
+
+          volume_mount {
+            mount_path = "/var/www/html/custom_apps"
+            name       = "nextcloud-main"
+            sub_path   = "custom_apps"
+          }
+
+          volume_mount {
+            mount_path = "/var/www/tmp"
+            name       = "nextcloud-main"
+            sub_path   = "tmp"
+          }
+
+          volume_mount {
+            mount_path = "/var/www/html/data"
+            name       = "nextcloud-data"
+            sub_path   = "data"
+          }
+        }
+
+        volume {
+          name = "nextcloud-main"
+
+          persistent_volume_claim {
+            claim_name = "nextcloud-nextcloud"
+          }
+        }
+
+        volume {
+          name = "nextcloud-data"
+
+          persistent_volume_claim {
+            claim_name = "nextcloud-nextcloud-data"
+          }
+        }
+
+        restart_policy = "Never"
+      }
+    }
   }
 }
 #endregion

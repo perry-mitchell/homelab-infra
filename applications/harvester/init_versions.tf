@@ -137,6 +137,13 @@ locals {
       uri = "docker.n8n.io/n8nio/n8n"
       tag = "2.45.2"
     }
+    # "library/" prefix: Docker Hub official-image path, so the version check
+    # script can query the registry. Intentionally one major behind latest -
+    # Nextcloud cannot skip majors when upgrading.
+    nextcloud = {
+      uri = "library/nextcloud"
+      tag = "33.0.12-apache"
+    }
     nextcloud_db = {
       uri = "mariadb"
       tag = "12"

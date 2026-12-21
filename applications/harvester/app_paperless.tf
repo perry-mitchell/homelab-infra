@@ -100,6 +100,7 @@ module "app_paperless" {
       ports = [
         {
           container          = 8000
+          internal_hostname  = "paperless"
           service            = 80
           tailscale_hostname = "paperless"
         }
